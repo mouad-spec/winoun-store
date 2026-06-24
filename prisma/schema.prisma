@@ -1,0 +1,307 @@
+// winoun — Prisma schema
+// Production data model for the multi-brand luxury beauty retailer.
+// The demo storefront ships with rich in-memory sample data (src/lib/data),
+// so the app runs with zero database setup. Point DATABASE_URL at a Postgres
+// instance and run `prisma migrate dev` to go live.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── Catalogue ────────────────────────────────────────────────
+
+model Brand {
+  id          String    @id @default(cuid())
+  name        String
+  slug        String    @unique
+  tagline     String
+  story       String[]
+  founded     String
+  origin      String
+  logoText    String
+  heroImage   String
+  accentColor String
+  featured    Boolean   @default(false)
+  products    Product[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String
+  slug        String    @unique
+  tagline     String
+  description String
+  image       String
+  icon        String
+  products    Product[]
+}
+
+model Product {
+  id            String           @id @default(cuid())
+  name          String
+  slug          String           @unique
+  subtitle      String
+  description   String
+  notes         String[]
+  ingredients   String
+  howToUse      String
+  price         Decimal          @db.Money
+  compareAtPrice Decimal?        @db.Money
+  sku           String           @unique
+  stock         Int              @default(0)
+  rating        Float            @default(0)
+  reviewCount   Int              @default(0)
+  tags          String[]
+  badges        String[]
+  collections   String[]
+  isBestSeller  Boolean          @default(false)
+  isNewArrival  Boolean          @default(false)
+  isFeatured    Boolean          @default(false)
+  releasedAt    DateTime         @default(now())
+
+  brand         Brand            @relation(fields: [brandId], references: [id])
+  brandId       String
+  category      Category         @relation(fields: [categoryId], references: [id])
+  categoryId    String
+
+  images        ProductImage[]
+  variants      ProductVariant[]
+  reviews       Review[]
+  orderItems    OrderItem[]
+  wishlistedBy  WishlistItem[]
+  cartItems     CartItem[]
+
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@index([brandId])
+  @@index([categoryId])
+}
+
+model ProductImage {
+  id        String  @id @default(cuid())
+  url       String
+  alt       String
+  position  Int     @default(0)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId String
+
+  @@index([productId])
+}
+
+model ProductVariant {
+  id        String      @id @default(cuid())
+  name      String
+  type      VariantType
+  price     Decimal     @db.Money
+  swatch    String?
+  inStock   Boolean     @default(true)
+  stock     Int         @default(0)
+  product   Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId String
+  cartItems CartItem[]
+  orderItems OrderItem[]
+
+  @@index([productId])
+}
+
+enum VariantType {
+  size
+  shade
+  set
+}
+
+// ── Customers & auth ─────────────────────────────────────────
+
+model User {
+  id            String         @id @default(cuid())
+  name          String?
+  email         String         @unique
+  emailVerified DateTime?
+  passwordHash  String?
+  image         String?
+  role          Role           @default(CUSTOMER)
+  tier          Tier           @default(INSIDER)
+  points        Int            @default(0)
+
+  orders        Order[]
+  reviews       Review[]
+  addresses     Address[]
+  wishlist      WishlistItem[]
+  cart          CartItem[]
+
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+enum Tier {
+  INSIDER
+  CONNOISSEUR
+  MAISON_PRIVEE
+}
+
+model Address {
+  id         String  @id @default(cuid())
+  user       User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String
+  line1      String
+  line2      String?
+  city       String
+  postalCode String
+  country    String
+  isDefault  Boolean @default(false)
+
+  @@index([userId])
+}
+
+// ── Commerce ─────────────────────────────────────────────────
+
+model CartItem {
+  id        String          @id @default(cuid())
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  product   Product         @relation(fields: [productId], references: [id])
+  productId String
+  variant   ProductVariant  @relation(fields: [variantId], references: [id])
+  variantId String
+  quantity  Int             @default(1)
+
+  @@unique([userId, variantId])
+  @@index([userId])
+}
+
+model WishlistItem {
+  id        String  @id @default(cuid())
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId String
+
+  @@unique([userId, productId])
+  @@index([userId])
+}
+
+model Order {
+  id             String      @id @default(cuid())
+  number         String      @unique
+  user           User?       @relation(fields: [userId], references: [id])
+  userId         String?
+  email          String
+  status         OrderStatus @default(PENDING)
+  subtotal       Decimal     @db.Money
+  discount       Decimal     @db.Money @default(0)
+  shipping       Decimal     @db.Money @default(0)
+  tax            Decimal     @db.Money @default(0)
+  total          Decimal     @db.Money
+  shippingMethod String
+  trackingNumber String?
+  couponCode     String?
+  items          OrderItem[]
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@index([userId])
+}
+
+model OrderItem {
+  id          String         @id @default(cuid())
+  order       Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId     String
+  product     Product        @relation(fields: [productId], references: [id])
+  productId   String
+  variant     ProductVariant @relation(fields: [variantId], references: [id])
+  variantId   String
+  productName String
+  variantName String
+  price       Decimal        @db.Money
+  quantity    Int
+
+  @@index([orderId])
+}
+
+enum OrderStatus {
+  PENDING
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+model Coupon {
+  id          String     @id @default(cuid())
+  code        String     @unique
+  description String
+  type        CouponType
+  value       Float
+  minSpend    Decimal?   @db.Money
+  active      Boolean    @default(true)
+  expiresAt   DateTime
+  usageCount  Int        @default(0)
+}
+
+enum CouponType {
+  PERCENTAGE
+  FIXED
+  SHIPPING
+}
+
+// ── Content & reviews ────────────────────────────────────────
+
+model Review {
+  id        String       @id @default(cuid())
+  product   Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId String
+  user      User?        @relation(fields: [userId], references: [id])
+  userId    String?
+  author    String
+  verified  Boolean      @default(false)
+  rating    Int
+  title     String
+  body      String
+  helpful   Int          @default(0)
+  status    ReviewStatus @default(PENDING)
+  createdAt DateTime     @default(now())
+
+  @@index([productId])
+}
+
+enum ReviewStatus {
+  PUBLISHED
+  PENDING
+  FLAGGED
+}
+
+model BlogPost {
+  id          String   @id @default(cuid())
+  title       String
+  slug        String   @unique
+  excerpt     String
+  content     Json
+  category    String
+  author      String
+  authorRole  String
+  cover       String
+  readingTime Int
+  tags        String[]
+  featured    Boolean  @default(false)
+  publishedAt DateTime @default(now())
+}
+
+model NewsletterSubscriber {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
+}
